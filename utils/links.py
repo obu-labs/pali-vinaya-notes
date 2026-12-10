@@ -1,5 +1,5 @@
 #!/bin/python3
-"""Fixing up links to SuttaCentral in translations and translator notes."""
+"""Fixing up links to SuttaCentral and reference works in translations and notes."""
 
 from typing import Callable, Optional
 import re
@@ -17,11 +17,58 @@ ANCHOR_SPLIT_RE = re.compile(r"(<a\b.*?</a>)", re.DOTALL)
 # relinquishment procedures) leave off the "/en/brahmali" that mdutils looks for
 # when it rewrites SuttaCentral links into internal vault links.
 BARE_LINK_RE = re.compile(r"(https://suttacentral\.net/pli-tv-[\w-]+)(?=#)")
+# Ajahn Brahmali's notes sometimes link Sutta Piṭaka texts (dn, mn, sn, an, ud,
+# iti, thig, ...) with "/en/brahmali" instead of Bhikkhu Sujato's translation.
+SUTTA_BRAHMALI_RE = re.compile(
+  r"(https://suttacentral\.net/(?!pli-tv-|edition/)[a-z][a-z0-9.-]+)/en/brahmali\b"
+)
+SAF_RE = re.compile(r"\bSAF\b")
+SAF_URL = "https://buddhistuniversity.net/content/articles/south-asian-flora_liyanaratne"
+TRUNCATED_DISCOURSE_RE = re.compile(
+  r"https://discourse\.suttacentral\.net/t/on-the-brahmin-who-said-hu(?!/\d)"
+)
+
+EXTERNAL_TEXT_LINKS = (
+  (
+    "Atharva Veda 11.3.26a, 15.1.8a",
+    'Atharva Veda <a href="https://en.wikisource.org/wiki/Atharva-Veda_Samhita/Book_XI/Hymn_3">11.3.26a</a>, '
+    '<a href="https://en.wikisource.org/wiki/Atharva-Veda_Samhita/Book_XV/Paryaya_1">15.1.8a</a>',
+  ),
+  (
+    "Bṛhadāraṇyaka Upaniṣad 14.7.3.1",
+    '<a href="https://www.wisdomlib.org/hinduism/book/the-brihadaranyaka-upanishad/d/doc122154.html">'
+    'Bṛhadāraṇyaka Upaniṣad 14.7.3.1</a>',
+  ),
+  (
+    "Chāndogya Upaniṣad 2.24.1",
+    '<a href="https://www.wisdomlib.org/hinduism/book/chandogya-upanishad-english/d/doc238916.html">'
+    'Chāndogya Upaniṣad 2.24.1</a>',
+  ),
+)
 
 
 def complete_bare_links(html: str) -> str:
   """ "suttacentral.net/pli-tv-kd7#6.1.1" -> "suttacentral.net/pli-tv-kd7/en/brahmali#6.1.1" """
   return BARE_LINK_RE.sub(r"\1/en/brahmali", html)
+
+
+def fix_external_links(note: str) -> str:
+  """Fixes Sutta Piṭaka SuttaCentral URLs (brahmali -> sujato) and links
+  selected reference works (SAF, Vedic/Upaniṣadic citations, broken Discourse URL)
+  in a translator's HTML note."""
+  note = SUTTA_BRAHMALI_RE.sub(r"\1/en/sujato", note)
+  parts = ANCHOR_SPLIT_RE.split(note)
+  for i in range(0, len(parts), 2):
+    part = SAF_RE.sub(f'<a href="{SAF_URL}">SAF</a>', parts[i])
+    part = TRUNCATED_DISCOURSE_RE.sub(
+      '<a href="https://discourse.suttacentral.net/t/on-the-brahmin-who-said-hu/34440">'
+      'On the brahmin who said “huṁ”</a>',
+      part,
+    )
+    for text, linked in EXTERNAL_TEXT_LINKS:
+      part = part.replace(text, linked)
+    parts[i] = part
+  return "".join(parts)
 
 
 def rule_uid_for_mention(sangha: str, rule_class: str, number: str) -> str:

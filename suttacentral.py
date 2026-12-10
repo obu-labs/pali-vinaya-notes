@@ -24,7 +24,7 @@ from vnmutils.mdutils import (
   superscript_number,
 )
 from utils.bilara import without_blanks
-from utils.links import complete_bare_links
+from utils.links import complete_bare_links, fix_external_links
 from utils.markdown import (
   indent_later_paragraphs,
   markdown_link,
@@ -667,6 +667,7 @@ def render_note_as_markdown(note: str, cwd: Path, strict: bool = True) -> str:
 
   If `strict`, raises an Exception when a reference to one of the appendices
   can't be linked. Otherwise, such references are left as plain text."""
+  note = fix_external_links(note)
   # We're currently not importing the Plant or Furniture Appendices, so link to them on the web
   note = note.replace(
     "see Appendix of Plants",

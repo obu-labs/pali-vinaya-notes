@@ -1,6 +1,11 @@
 from pathlib import Path
 
-from utils.links import complete_bare_links, link_rule_mentions, rule_uid_for_mention
+from utils.links import (
+  complete_bare_links,
+  fix_external_links,
+  link_rule_mentions,
+  rule_uid_for_mention,
+)
 from khandhakas.model import Note
 from khandhakas.pages import (
   link_to,
@@ -32,6 +37,40 @@ def test_complete_bare_links():
 def test_complete_bare_links_leaves_complete_links_alone():
   for href in [f"{SC}/pli-tv-kd7/en/brahmali#6.1.1", f"{SC}/pli-tv-kd7", f"{SC}/an8.16#1.1", "No links here"]:
     assert complete_bare_links(href) == href
+
+
+def test_fix_external_links_rewrites_sutta_pitaka_links_to_sujato():
+  note = (
+    f"<a href='{SC}/ud1.4/en/brahmali#4.1'>Ud 1.4</a>, "
+    f"<a href='{SC}/mn12/en/brahmali#41.4'>MN 12</a>, "
+    f"<a href='{SC}/an5.208/en/brahmali'>AN 5.208</a>, "
+    f"<a href='{SC}/pli-tv-kd4/en/brahmali#1.1.1'>Kd 4</a>, "
+    f"<a href='{SC}/edition/pli-tv-vi/en/brahmali/appendix-plants'>Plants</a>"
+  )
+  fixed = fix_external_links(note)
+  assert f"{SC}/ud1.4/en/sujato#4.1" in fixed
+  assert f"{SC}/mn12/en/sujato#41.4" in fixed
+  assert f"{SC}/an5.208/en/sujato" in fixed
+  assert f"{SC}/pli-tv-kd4/en/brahmali#1.1.1" in fixed
+  assert f"{SC}/edition/pli-tv-vi/en/brahmali/appendix-plants" in fixed
+
+
+def test_fix_external_links_links_saf_hindu_texts_and_discourse():
+  note = (
+    "See SED and SAF, p. 57. "
+    "Also (Atharva Veda 11.3.26a, 15.1.8a; Bṛhadāraṇyaka Upaniṣad 14.7.3.1; Chāndogya Upaniṣad 2.24.1). "
+    "See https://discourse.suttacentral.net/t/on-the-brahmin-who-said-hu."
+  )
+  fixed = fix_external_links(note)
+  assert '<a href="https://buddhistuniversity.net/content/articles/south-asian-flora_liyanaratne">SAF</a>' in fixed
+  assert "SED" in fixed and '<a href=' not in fixed.split("SED")[0]
+  assert "Atharva-Veda_Samhita/Book_XI/Hymn_3" in fixed
+  assert "Atharva-Veda_Samhita/Book_XV/Paryaya_1" in fixed
+  assert "the-brihadaranyaka-upanishad/d/doc122154.html" in fixed
+  assert "chandogya-upanishad-english/d/doc238916.html" in fixed
+  assert "https://discourse.suttacentral.net/t/on-the-brahmin-who-said-hu/34440" in fixed
+  # Idempotent: running again doesn't double-wrap links
+  assert fix_external_links(fixed) == fixed
 
 
 def test_rule_uid_for_mention():
