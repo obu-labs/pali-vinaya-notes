@@ -4,16 +4,14 @@
 from pathlib import Path
 from typing import Optional, Sequence
 
-import markdownify
-
-from vnmutils.mdutils import abs_path_to_obsidian_link_text
+from utils.markdown import markdown_link, render_footnotes, render_inline_markdown
 
 from .model import Note
 
 
 def link_to(note: Note, folder: Path, text: Optional[str] = None) -> str:
   """Returns a markdown link to `note` from a file in `folder`"""
-  return f"[{text or note.stem}{abs_path_to_obsidian_link_text(note.path, folder)}"
+  return markdown_link(text or note.stem, note.path, folder)
 
 
 def render_breadcrumbs(note: Note, toc: Note, chapter_name: str, folder: Path) -> str:
@@ -33,15 +31,6 @@ def render_contents(notes: Sequence[Note], folder: Path, indent: str = "") -> st
   for note in notes:
     ret += f"{indent}- {link_to(note, folder)}\n"
     ret += render_contents(note.children, folder, indent + "  ")
-  return ret
-
-
-def render_footnotes(footnotes: Sequence[str]) -> str:
-  if not footnotes:
-    return ""
-  ret = "\n## Footnotes\n\n"
-  for i, footnote in enumerate(footnotes):
-    ret += f"[^{i + 1}]: {footnote}\n"
   return ret
 
 
@@ -77,7 +66,7 @@ def render_note_page(
 def render_toc_page(blurb: str, notes: Sequence[Note], folder: Path, source_url: str) -> str:
   """Returns the contents of a chapter's summary and table of contents file"""
   ret = "\n## Summary\n\n"
-  ret += markdownify.markdownify(blurb or '').strip()
+  ret += render_inline_markdown(blurb or '')
   ret += "\n\n## Table of Contents\n\n"
   ret += render_contents(notes, folder)
   ret += f"\nSource: <{source_url}>\n"

@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from typing import Iterable, Mapping
 
 
-def _without_blanks(texts: Mapping[str, str]) -> dict[str, str]:
+def without_blanks(texts: Mapping[str, str]) -> dict[str, str]:
   return {key: text for key, text in texts.items() if text and text.strip()}
 
 
@@ -30,8 +30,8 @@ class BilaraText:
       html=data['html_text'],
       translation=data['translation_text'],
       root=data['root_text'],
-      comments=_without_blanks(data.get('comment_text', {})),
-      variants=_without_blanks(data.get('variant_text', {})),
+      comments=without_blanks(data.get('comment_text', {})),
+      variants=without_blanks(data.get('variant_text', {})),
     )
 
   def en(self, key: str) -> str:

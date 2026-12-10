@@ -2,20 +2,40 @@
 """Deciding which pieces of the text belong together in a note."""
 
 from dataclasses import dataclass
-from typing import Sequence
+from typing import Iterable, Sequence
 import re
 
 from utils.bilara import BilaraText
-from utils.pali import open_quotes, opens_new_story
 
 from .atoms import atomize
-from .model import Atom
-from .rules import RuleIndex, rules_share_a_word
+from .markup import rule_tag
+from .model import Atom, ChapterOverrides
+
+# How the Pāli starts off a new story: "At that time..." or
+# "When the Buddha had stayed at ... for as long as he liked..."
+NEW_STORY_RE = re.compile(r"^tena (kho pana )?samayena\b|yathābhirantaṁ viharitvā")
 
 # Stories about monastics "being afraid of wrongdoing" because of what the
 # Buddha had "prohibited" or taking advantage of what he had "allowed"
 # are about amending the rule that came before them.
 MODIFICATION_RE = re.compile(r"kukkuccāy|paṭikkhitt|anuññāt")
+
+
+def opens_new_story(line: str) -> bool:
+  return bool(NEW_STORY_RE.search(line.lstrip(' “‘').lower()))
+
+
+def open_quotes(lines: Iterable[str]) -> int:
+  """How many double quotes are left open at the end of `lines`.
+
+  The source text is missing the odd closing quote, so, to not let that
+  throw the count off forever, it's reset whenever a new story starts."""
+  count = 0
+  for line in lines:
+    if opens_new_story(line):
+      count = 0
+    count += line.count('“') - line.count('”')
+  return count
 
 
 @dataclass(frozen=True)
@@ -53,18 +73,23 @@ def is_mid_speech(text: BilaraText, keys: Sequence[str]) -> bool:
   return open_quotes(text.pali(key) for key in keys) > 0
 
 
-def modifies(text: BilaraText, rules: RuleIndex, keys: Sequence[str], atom: Atom) -> bool:
-  """Does the story in `atom` amend, relax or extend the rule(s) in `keys`?"""
-  story = " ".join(text.pali(k) for k in atom.keys if k not in rules.rule_keys)
-  if MODIFICATION_RE.search(story.lower()):
-    return True
-  return rules_share_a_word(text, rules, keys, atom.keys)
+def modifies(text: BilaraText, atom: Atom) -> bool:
+  """Does the opening story of `atom` (before its first rule) amend, relax or
+  extend the rule before it?"""
+  opening_story = []
+  for key in atom.keys:
+    if rule_tag(text.html[key]):
+      break
+    opening_story.append(text.pali(key))
+  return bool(MODIFICATION_RE.search(" ".join(opening_story).lower()))
 
 
 def should_split(
-  text: BilaraText, rules: RuleIndex, unit: Sequence[Atom], atom: Atom, limits: Limits = LIMITS,
+  text: BilaraText, unit: Sequence[Atom], atom: Atom, limits: Limits = LIMITS,
 ) -> bool:
   """Should `atom` start a new note or be added to the `unit` before it?"""
+  if atom.merge:
+    return False
   if atom.hard:
     return True
   keys = keys_of(unit)
@@ -94,17 +119,17 @@ def should_split(
   return not (
     same_number
     and size + text.size(atom.keys) <= limits.hard
-    and modifies(text, rules, keys, atom)
+    and modifies(text, atom)
   )
 
 
 def group_atoms(
-  text: BilaraText, rules: RuleIndex, atoms: Sequence[Atom], limits: Limits = LIMITS,
+  text: BilaraText, atoms: Sequence[Atom], limits: Limits = LIMITS,
 ) -> list[list[Atom]]:
   """Groups `atoms` into the units that each get a note"""
   units: list[list[Atom]] = []
   for atom in atoms:
-    if units and not should_split(text, rules, units[-1], atom, limits):
+    if units and not should_split(text, units[-1], atom, limits):
       units[-1].append(atom)
     else:
       units.append([atom])
@@ -123,11 +148,15 @@ def group_atoms(
 
 
 def split_units(
-  text: BilaraText, rules: RuleIndex, keys: Sequence[str], limits: Limits = LIMITS,
+  text: BilaraText,
+  keys: Sequence[str],
+  limits: Limits = LIMITS,
+  overrides: ChapterOverrides = ChapterOverrides(),
 ) -> list[list[str]]:
   """Splits a run of text into the units that each get a note.
 
   The goal is for each note to be about one thing while still keeping each
   rule together with its origin story, its procedure and its amendments.
   """
-  return [keys_of(unit) for unit in group_atoms(text, rules, atomize(text, keys), limits)]
+  atoms = atomize(text, keys, split_at=overrides.split_at, merge_at=overrides.merge_at)
+  return [keys_of(unit) for unit in group_atoms(text, atoms, limits)]

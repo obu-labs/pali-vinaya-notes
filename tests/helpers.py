@@ -1,9 +1,6 @@
 """Shorthand for making up little texts to test with."""
 
 from utils.bilara import BilaraText
-from utils.pali import word_parts
-
-from khandhakas.rules import RuleIndex, index_rules
 
 UID = "pli-tv-kd99"
 P = "<p>{}</p>"
@@ -39,11 +36,3 @@ def make_json(*rows: tuple) -> dict:
 
 def make_text(*rows: tuple) -> BilaraText:
   return BilaraText.from_json(make_json(*rows))
-
-
-def rules_of(text: BilaraText, common_words: str = "") -> RuleIndex:
-  """Indexes the rules in `text`, taking our word for which words are too common to count"""
-  return RuleIndex(
-    rule_keys=index_rules(text).rule_keys,
-    common_word_parts=frozenset(word_parts(common_words)),
-  )

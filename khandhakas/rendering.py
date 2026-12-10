@@ -8,17 +8,22 @@ import re
 import markdownify
 
 from utils.bilara import BilaraText
-from utils.pali import split_words
-from utils.text import join_phrases, strip_number_prefix
+from utils.markdown import (
+  Footnoter,
+  VariantLocator,
+  render_inline_markdown,
+  render_pali_line as render_pali_line_text,
+)
 
 from .markup import (
   COUNTED_PARAGRAPH_RE,
   COUNTER_RE,
   LIST_ITEM_RE,
   is_end_marker,
+  rule_end,
   rule_tag,
 )
-from .rules import rule_end
+from .titles import join_phrases, strip_number_prefix
 
 # Stands in for the "\." of an escaped "1\." until after markdownify has run
 NUMBER_DOT = ""
@@ -29,14 +34,6 @@ DEFINITION_LIST_TAGS = {
   "<dd>": "<p>", "</dd>": "</p>",
 }
 
-# Takes a footnote's text and returns the marker for it
-Footnoter = Callable[[str], str]
-
-
-def _plain_comment(html: str) -> str:
-  return markdownify.markdownify(html).strip()
-
-
 def _no_variant_locations(words: list[str], key: str) -> None:
   return None
 
@@ -44,33 +41,22 @@ def _no_variant_locations(words: list[str], key: str) -> None:
 @dataclass(frozen=True)
 class RenderOptions:
   # Renders one of the translator's notes (html) as markdown
-  render_comment: Callable[[str], str] = _plain_comment
+  render_comment: Callable[[str], str] = render_inline_markdown
   # Takes the words of the Pāli at a segment id and returns which of them
   # its variant readings are for: {index of the word: [reading, variant]}
   # or None if it can't tell.
-  locate_variants: Callable[[list[str], str], Optional[Mapping[int, Sequence[str]]]] = _no_variant_locations
+  locate_variants: VariantLocator = _no_variant_locations
 
 
 def render_pali_line(text: BilaraText, key: str, footnote: Footnoter, options: RenderOptions) -> str:
   """Returns the Pāli at `key` with its variant readings footnoted"""
-  words = split_words(text.pali(key))
-  variant = text.variants.get(key)
-  if not variant:
-    line = " ".join(words)
-  else:
-    locations = options.locate_variants(words, key)
-    if locations:
-      line = " ".join(
-        word + (footnote(" → ".join(locations[i])) if i in locations else "")
-        for i, word in enumerate(words)
-      )
-    else:
-      # We can't tell which word(s) this variant is about,
-      # so the note just goes at the end of the line
-      line = " ".join(words) + footnote(variant.strip())
-  if "— " not in text.pali(key):
-    line = line.replace("— ", "—") # undo the word splitting
-  return line
+  return render_pali_line_text(
+    text.pali(key),
+    text.variants.get(key),
+    key,
+    footnote,
+    options.locate_variants,
+  )
 
 
 def render_rule(
@@ -213,7 +199,7 @@ def render_heading(text: BilaraText, key: Optional[str]) -> str:
   (English) heading's number. The Pāli headings keep their traditional numbers."""
   if not key:
     return ""
-  heading = strip_number_prefix(markdownify.markdownify(text.en(key)).strip())
+  heading = strip_number_prefix(render_inline_markdown(text.en(key)))
   pali = text.pali(key).strip()
   if not heading:
     return f"## {pali}\n\n" if pali else ""

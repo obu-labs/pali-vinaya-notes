@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from khandhakas.links import complete_bare_links, link_rule_mentions, rule_uid_for_mention
+from utils.links import complete_bare_links, link_rule_mentions, rule_uid_for_mention
 from khandhakas.model import Note
 from khandhakas.pages import (
   link_to,

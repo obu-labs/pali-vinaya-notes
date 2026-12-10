@@ -3,9 +3,9 @@
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterator, Optional, Union
+from typing import Iterator, Mapping, Optional, Union
 
-from utils.segments import first_number
+from .markup import first_number
 
 
 @dataclass
@@ -32,6 +32,8 @@ class Atom:
   has_rule: bool = False
   # Must this start a new note?
   hard: bool = False
+  # Must this be merged into the preceding note?
+  merge: bool = False
   # Does this start with a horizontal rule?
   ruled_off: bool = False
   # Is this an embedded sutta or jātaka?
@@ -68,3 +70,12 @@ class Note:
   @property
   def start_key(self) -> str:
     return self.heading_key or self.keys[0]
+
+
+@dataclass(frozen=True)
+class ChapterOverrides:
+  """Manual split, merge, and title overrides for one Khandhaka chapter,
+  keyed by SuttaCentral segment ids."""
+  split_at: frozenset[str] = frozenset()
+  merge_at: frozenset[str] = frozenset()
+  titles: Mapping[str, str] = field(default_factory=dict)

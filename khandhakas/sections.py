@@ -3,9 +3,7 @@
 
 from typing import Mapping, Sequence
 
-from utils.html import block_tags
-
-from .markup import heading_level, is_end_of_chapter
+from .markup import block_tags, heading_level, is_end_of_chapter
 from .model import Section
 
 

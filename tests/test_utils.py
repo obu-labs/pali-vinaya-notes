@@ -1,13 +1,18 @@
 from utils.bilara import BilaraText
-from utils.html import block_tags, update_open_elements
-from utils.pali import open_quotes, opens_new_story, split_words, word_parts
-from utils.segments import first_number, paragraph_of, segment_numbers
-from utils.text import (
+from utils.markdown import indent_later_paragraphs, split_pali_words as split_words
+from khandhakas.markup import (
+  block_tags,
+  first_number,
+  paragraph_of,
+  segment_numbers,
+  update_open_elements,
+)
+from khandhakas.splitting import open_quotes, opens_new_story
+from khandhakas.titles import (
   append_phrase,
   ends_sentence,
   filename_title,
   first_sentence,
-  indent_later_paragraphs,
   join_phrases,
   plain_text,
   strip_number_prefix,
@@ -200,20 +205,6 @@ def test_open_quotes_starts_counting_again_at_each_new_story():
 def test_split_words():
   assert split_words(" Na, bhikkhave,  pallaṅkena ") == ['Na,', 'bhikkhave,', 'pallaṅkena']
   assert split_words("passitvā—nassantete gacchati") == ['passitvā—', 'nassantete', 'gacchati']
-
-
-def test_word_parts():
-  assert word_parts("pallaṅkena") == {'palla', 'allaṅ', 'llaṅk', 'laṅke'}
-  assert word_parts("“Lasuṇaṁ, chattan”ti") == {'lasuṇ', 'chatt'}
-  assert word_parts("na ca yo vacco") == set()
-
-
-def test_word_parts_only_starts():
-  assert word_parts("pallaṅkena nisīditabbaṁ", only_starts=True) == {'palla', 'nisīd'}
-
-
-def test_word_parts_find_a_word_inside_a_compound():
-  assert word_parts("pallaṅkena", only_starts=True) <= word_parts("aḍḍhapallaṅkan")
 
 
 ##

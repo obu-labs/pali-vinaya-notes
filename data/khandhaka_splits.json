@@ -1,0 +1,32 @@
+{
+  "split_at": [
+    "pli-tv-kd5:10.7.1",
+    "pli-tv-kd15:13.3.1",
+    "pli-tv-kd16:2.1.1",
+    "pli-tv-kd16:3.11.1",
+    "pli-tv-kd20:3.1.1",
+    "pli-tv-kd20:4.1.1",
+    "pli-tv-kd20:9.3.1"
+  ],
+  "merge_at": [
+    "pli-tv-kd1:74.3.1",
+    "pli-tv-kd2:15.3.1",
+    "pli-tv-kd2:15.4.1",
+    "pli-tv-kd4:2.2.1",
+    "pli-tv-kd4:5.8.1",
+    "pli-tv-kd5:10.8.1",
+    "pli-tv-kd6:1.4.1",
+    "pli-tv-kd6:33.5.1",
+    "pli-tv-kd8:13.7.1",
+    "pli-tv-kd8:13.8.1",
+    "pli-tv-kd8:16.3.1",
+    "pli-tv-kd8:23.2.1",
+    "pli-tv-kd12:3.2.1",
+    "pli-tv-kd15:23.3.1",
+    "pli-tv-kd15:34.2.1",
+    "pli-tv-kd16:10.2.1",
+    "pli-tv-kd16:17.2.1",
+    "pli-tv-kd17:2.5.12",
+    "pli-tv-kd20:19.2.1"
+  ]
+}

@@ -1,7 +1,7 @@
 import pytest
 
+from khandhakas.model import ChapterOverrides
 from khandhakas.planning import duplicated_stems, plan_notes, planned_keys, walk
-from khandhakas.rules import index_rules
 from khandhakas.titles import folder_name, heading_title, note_stem, toc_stem, unit_title
 
 from tests.helpers import FRESH, H2, H3, P, RULE, keys, make_text
@@ -21,7 +21,7 @@ UDDANA = [
 
 def plan(*rows, uddana=UDDANA):
   text = make_text(*HEADER, *rows, *uddana)
-  return text, plan_notes(text, index_rules(text), "Uddāna of Kd 99")
+  return text, plan_notes(text, "Uddāna of Kd 99")
 
 
 ##
@@ -80,6 +80,12 @@ def test_units_are_named_after_what_the_text_says_has_finished():
   )
   assert unit_title(text, text.keys) == "The first wonder"
   assert unit_title(text, keys("1.1")) == "You shouldn’t eat garlic"
+  # Multi-sentence ending lines take the first finished clause
+  multi = make_text(
+    ("1.1", P, "Something."),
+    ("1.2", "<p class='end'>{}</p>", "The group of six is finished. The group of fifteen on “takes” is finished."),
+  )
+  assert unit_title(multi, multi.keys) == "The group of six"
 
 
 def test_units_arent_named_after_the_end_of_a_section_for_recitation():
@@ -223,13 +229,80 @@ def test_a_blank_heading_is_named_after_its_text():
 def test_a_chapter_needs_headings_and_text():
   text = make_text(*HEADER, ("1.1.1", P, "No headings here."))
   with pytest.raises(AssertionError, match="no headings"):
-    plan_notes(text, index_rules(text), "Uddāna")
+    plan_notes(text, "Uddāna")
   text = make_text(*HEADER, *UDDANA)
   with pytest.raises(AssertionError, match="nothing between"):
-    plan_notes(text, index_rules(text), "Uddāna")
+    plan_notes(text, "Uddāna")
 
 
 def test_duplicated_stems():
   stems = ["1 - The first section", "1 - the First Section", "2 - Uddana", "0 - The chapter"]
   assert duplicated_stems(stems) == {"1 - the first section"}
   assert duplicated_stems([]) == set()
+
+
+##
+# overrides & assertions
+##
+
+def test_split_at_and_title_overrides():
+  text = make_text(
+    *HEADER,
+    ("0.4", H2, "1. Topic"),
+    ("1.1.1", P, "First story.", FRESH),
+    ("1.1.2", RULE, "“First rule.”", "“Paṭhama”ti."),
+    ("1.1.3", P, "Second story in same paragraph.", FRESH),
+    ("1.1.4", RULE, "“Second rule.”", "“Dutiya”ti."),
+    *UDDANA,
+  )
+  overrides = ChapterOverrides(
+    split_at=frozenset(keys("1.1.3")),
+    titles={
+      keys("1.1.1")[0]: "First Custom Title",
+      keys("1.1.3")[0]: "Second Custom Title",
+    },
+  )
+  notes = plan_notes(text, "Uddāna of Kd 99", overrides=overrides)
+  topic = notes[0]
+  assert [c.title for c in topic.children] == ["First Custom Title", "Second Custom Title"]
+  assert [c.keys for c in topic.children] == [keys("1.1.1", "1.1.2"), keys("1.1.3", "1.1.4")]
+
+
+def test_merge_at_override_keeps_two_stories_together():
+  text = make_text(
+    *HEADER,
+    ("0.4", H2, "1. Topic"),
+    ("1.1.1", P, "First story.", FRESH),
+    ("1.1.2", RULE, "“First rule.”", "“Paṭhama”ti."),
+    ("1.2.1", P, "Second story.", FRESH),
+    ("1.2.2", RULE, "“Second rule.”", "“Dutiya”ti."),
+    *UDDANA,
+  )
+  # Without merge_at, 1.1 and 1.2 split into two child notes
+  unmerged = plan_notes(text, "Uddāna of Kd 99")
+  assert len(unmerged[0].children) == 2
+  # With merge_at, they stay together in the single heading note
+  merged = plan_notes(
+    text, "Uddāna of Kd 99",
+    overrides=ChapterOverrides(merge_at=frozenset(keys("1.2.1"))),
+  )
+  assert merged[0].children == []
+  assert merged[0].keys == keys("1.1.1", "1.1.2", "1.2.1", "1.2.2")
+
+
+def test_stale_or_invalid_overrides_fail_loudly():
+  text = make_text(
+    *HEADER,
+    ("0.4", H2, "1. Topic"),
+    ("1.1.1", "<p>{}", "First line.", FRESH),
+    ("1.1.2", "{}</p>", "Second line in same <p>.", ""),
+    *UDDANA,
+  )
+  with pytest.raises(AssertionError, match="not found in text"):
+    plan_notes(text, "Uddāna", overrides=ChapterOverrides(titles={keys("99.9")[0]: "Ghost"}))
+  with pytest.raises(AssertionError, match="did not match any note start_key"):
+    plan_notes(text, "Uddāna", overrides=ChapterOverrides(titles={keys("1.1.2")[0]: "Mid-note"}))
+  with pytest.raises(AssertionError, match="inside open HTML elements"):
+    plan_notes(text, "Uddāna", overrides=ChapterOverrides(split_at=frozenset(keys("1.1.2"))))
+  with pytest.raises(AssertionError, match="not at a splittable atom boundary"):
+    plan_notes(text, "Uddāna", overrides=ChapterOverrides(merge_at=frozenset(keys("1.1.2"))))

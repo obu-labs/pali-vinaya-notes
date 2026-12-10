@@ -9,15 +9,14 @@ from khandhakas.splitting import (
   split_units,
 )
 
-from tests.helpers import FRESH, P, RULE, keys, make_text, rules_of
+from tests.helpers import FRESH, P, RULE, keys, make_text
 
-COMMON = "anujānāmi bhikkhave bhikkhuniyā"
 # Don't fold anything away for being short
 NO_FOLDING = Limits(short_ending=0, short_opening=0)
 
 
-def split(text, limits=Limits(), common_words=COMMON):
-  return split_units(text, rules_of(text, common_words), text.keys, limits)
+def split(text, limits=Limits()):
+  return split_units(text, text.keys, limits)
 
 
 def story(number, pali=FRESH, english="Something happened."):
@@ -158,40 +157,46 @@ def test_a_story_about_being_afraid_of_wrongdoing_amends_the_rule_before_it():
   assert split(text) == [text.keys]
 
 
-def test_a_rule_sharing_a_distinctive_word_amends_the_rule_before_it():
+def test_unrelated_stories_under_the_same_number_are_split_even_if_rules_share_words():
   text = make_text(
     story("34.1.1"),
     rule("34.1.2", "Na, bhikkhave, lasuṇaṁ khāditabbaṁ"),
     story("34.2.1"),
     rule("34.2.2", "Anujānāmi, bhikkhave, ābādhappaccayā lasuṇaṁ khāditun"),
   )
-  assert split(text) == [text.keys]
-  assert split(text, common_words=f"{COMMON} lasuṇaṁ khāditabbaṁ") == [
-    keys("34.1.1", "34.1.2"), keys("34.2.1", "34.2.2"),
-  ]
+  assert split(text) == [keys("34.1.1", "34.1.2"), keys("34.2.1", "34.2.2")]
 
 
 def test_amendments_have_to_be_under_the_same_number_and_fit():
   amended = [story("34.1.1"), rule("34.1.2", "Na, bhikkhave, lasuṇaṁ khāditabbaṁ")]
-  elsewhere = make_text(*amended, story("35.1.1"), rule("35.1.2", "Anujānāmi, bhikkhave, lasuṇaṁ khāditun"))
+  elsewhere = make_text(
+    *amended,
+    story("35.1.1", f"{FRESH} bhikkhū kukkuccāyantā na paribhuñjanti"),
+    rule("35.1.2", "Anujānāmi, bhikkhave, lasuṇaṁ khāditun"),
+  )
   assert split(elsewhere) == [keys("34.1.1", "34.1.2"), keys("35.1.1", "35.1.2")]
-  nearby = make_text(*amended, story("34.2.1"), rule("34.2.2", "Anujānāmi, bhikkhave, lasuṇaṁ khāditun"))
+  nearby = make_text(
+    *amended,
+    story("34.2.1", f"{FRESH} bhikkhū kukkuccāyantā na paribhuñjanti"),
+    rule("34.2.2", "Anujānāmi, bhikkhave, lasuṇaṁ khāditun"),
+  )
   assert split(nearby, Limits(hard=4)) == [nearby.keys]
   assert split(nearby, Limits(hard=3)) == [keys("34.1.1", "34.1.2"), keys("34.2.1", "34.2.2")]
 
 
-def test_modifies():
+def test_modifies_only_checks_opening_story_before_first_rule():
   text = make_text(
     rule("1.1.1", "Na, bhikkhave, chattaṁ dhāretabbaṁ"),
     story("1.2.1", f"{FRESH} bhagavatā chattaṁ paṭikkhittaṁ hoti"), rule("1.2.2", "Anujānāmi, bhikkhave, gilānassa"),
     story("1.3.1"), rule("1.3.2", "Anujānāmi, bhikkhave, gilānassa"),
-    story("1.4.1"), rule("1.4.2", "Anujānāmi, bhikkhave, ārāme chattan"),
+    story("1.4.1"), rule("1.4.2", "Na, bhikkhave, rukkho abhiruhitabbo"),
+    story("1.4.3", f"{FRESH} bhikkhū kukkuccāyantā"), rule("1.4.4", "Anujānāmi, bhikkhave"),
   )
-  rules = rules_of(text, COMMON)
-  first, prohibited, unrelated, related = atomize(text, text.keys)
-  assert modifies(text, rules, first.keys, prohibited)
-  assert not modifies(text, rules, first.keys, unrelated)
-  assert modifies(text, rules, first.keys, related)
+  first, prohibited, unrelated, later_mod = atomize(text, text.keys)
+  assert modifies(text, prohibited)
+  assert not modifies(text, unrelated)
+  # A kukkuccāy mention AFTER the atom's first rule does not mean this atom modifies the previous note
+  assert not modifies(text, later_mod)
 
 
 def test_a_short_ending_without_a_rule_is_kept_with_what_came_before():
@@ -238,13 +243,12 @@ def test_numbered_paragraphs_are_kept_together_however_long():
 def test_should_split_on_a_hard_atom_regardless():
   text = make_text(story("1.1.1", "bhikkhū āmantesi—"), story("1.1.2", "Atha kho"))
   first, second = atomize(text, keys("1.1.1")) + atomize(text, keys("1.1.2"))
-  rules = rules_of(text)
-  assert not should_split(text, rules, [first], second)
+  assert not should_split(text, [first], second)
   second.hard = True
-  assert should_split(text, rules, [first], second)
+  assert should_split(text, [first], second)
 
 
 def test_group_atoms_of_nothing():
   text = make_text()
-  assert group_atoms(text, rules_of(text), []) == []
+  assert group_atoms(text, []) == []
   assert split(text) == []

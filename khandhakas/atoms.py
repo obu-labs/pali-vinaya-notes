@@ -1,20 +1,21 @@
 #!/bin/python3
 """Finding every place where the text could be split into separate notes."""
 
-from typing import Optional, Sequence
+from typing import Collection, Optional, Sequence
 
 from utils.bilara import BilaraText
-from utils.html import Element, update_open_elements
-from utils.segments import paragraph_of
 
 from .markup import (
+  Element,
   STORY_SECTIONS,
   is_counted,
   is_end_of_passage,
   is_homage,
   is_ruled_off,
+  paragraph_of,
   rule_tag,
   starts_story,
+  update_open_elements,
 )
 from .model import Atom
 
@@ -23,19 +24,27 @@ from .model import Atom
 SHORT_BLOCK = 10
 
 
-def atomize(text: BilaraText, keys: Sequence[str], short_block: int = SHORT_BLOCK) -> list[Atom]:
+def atomize(
+  text: BilaraText,
+  keys: Sequence[str],
+  short_block: int = SHORT_BLOCK,
+  split_at: Collection[str] = (),
+  merge_at: Collection[str] = (),
+) -> list[Atom]:
   """Chops `keys` up at every point where it might make sense to start a new note.
 
   Those points have to be between two top-level blocks of html
   (i.e. not in the middle of a paragraph, list, legal procedure or sutta)
   and are found wherever there's:
+    - a manual `split_at` override,
     - a horizontal rule,
     - a declaration that some passage "is finished",
     - an embedded sutta or jātaka starting or ending, or
     - a change in the "paragraph" number of the segment ids
       (so, between pli-tv-kd20:27.1.3 and pli-tv-kd20:27.2.1)
-  The Atoms after a "finished" and those between horizontal rules (unless
-  they're shorter than `short_block`) always start a new note (they're `hard`).
+  The Atoms at a `split_at` override, after a "finished", and those between
+  horizontal rules (unless they're shorter than `short_block`) always start a
+  new note (they're `hard`), unless overridden by `merge_at`.
   For the others, see `splitting.should_split`
   """
   atoms: list[Atom] = []
@@ -49,16 +58,22 @@ def atomize(text: BilaraText, keys: Sequence[str], short_block: int = SHORT_BLOC
     paragraph = paragraph_of(key)
     end_of_passage = is_end_of_passage(template)
     story = starts_story(template)
+    forced_split = key in split_at
+    if forced_split:
+      assert not open_elements, f"split_at override {key} is inside open HTML elements {open_elements}"
     ruled_off = False
     boundary = False
     # "X is finished" always goes with X and "Namo tassa..." with what it opens
-    if atoms and not open_elements and not end_of_passage and not after_homage:
+    if atoms and (forced_split or (not open_elements and not end_of_passage and not after_homage)):
       ruled_off = is_ruled_off(template)
-      boundary = ruled_off or after_end_of_passage or story or after_story \
+      boundary = forced_split or ruled_off or after_end_of_passage or story or after_story \
         or paragraph != previous_paragraph
+    if key in merge_at:
+      assert boundary, f"merge_at override {key} is not at a splittable atom boundary"
     if boundary or not atoms:
       atoms.append(Atom(
-        hard=boundary and after_end_of_passage,
+        hard=boundary and (forced_split or after_end_of_passage),
+        merge=boundary and (key in merge_at),
         ruled_off=ruled_off,
         story=story and not open_elements,
         counted=is_counted(template),

@@ -42,15 +42,17 @@ def generator(tmp_path, monkeypatch):
   fake = types.ModuleType("suttacentral")
   fake.disk_memoizer = types.SimpleNamespace(cache=lambda: lambda function: function)
   fake.KD_FOLDER = tmp_path / "Canon (Pali)" / "Khandhaka"
+  fake.DATA_FOLDER = tmp_path / "data"
   fake.RULENAMES = {"pli-tv-bu-vb-ss13": "Corrupting Families"}
   fake.pm_file_for_scid = lambda uid: tmp_path / "Canon (Pali)" / "Patimokkha" / f"{uid}.md"
-  fake.render_note_as_markdown = lambda note, cwd, strict=True: f"NOTE<{note}>\n\nstrict={strict}"
+  fake.render_note_as_markdown = lambda note, cwd, strict=True: f"NOTE<{note}>\n\n    strict={strict}"
   fake.sc_link_for_ref = lambda ref: f"https://sc.example/{ref}"
   fake.get_vb_json = lambda uid: chapter()
+  fake.get_kd_plex = plexes
   fake.written = []
 
-  def build_variant_map(words, key, data):
-    if "can't parse" in data['variant_text'][key]:
+  def build_variant_map(words, key, variant_raw):
+    if "can't parse" in variant_raw:
       raise Exception("Couldn't find it")
     return {2: ["lasuṇaṁ", "lasunaṁ"]}
   fake.build_variant_map = build_variant_map
@@ -193,7 +195,7 @@ def plexes(count=22):
 
 
 def test_plan_khandhakas_tells_apart_the_notes_with_the_same_name(generator, monkeypatch):
-  monkeypatch.setattr(generator, "get_kd_plex", plexes)
+  monkeypatch.setattr(generator.suttacentral, "get_kd_plex", plexes)
   khandhakas = generator.plan_khandhakas()
   assert len(khandhakas) == 22
   first, second = khandhakas[:2]
@@ -205,13 +207,13 @@ def test_plan_khandhakas_tells_apart_the_notes_with_the_same_name(generator, mon
 
 
 def test_plan_khandhakas_expects_all_twenty_two(generator, monkeypatch):
-  monkeypatch.setattr(generator, "get_kd_plex", lambda: plexes(21))
+  monkeypatch.setattr(generator.suttacentral, "get_kd_plex", lambda: plexes(21))
   with pytest.raises(AssertionError, match="Expected 22 Khandhakas but got 21"):
     generator.plan_khandhakas()
 
 
 def test_render_khandhakas_writes_them_all(generator, monkeypatch, capsys):
-  monkeypatch.setattr(generator, "get_kd_plex", plexes)
+  monkeypatch.setattr(generator.suttacentral, "get_kd_plex", plexes)
   generator.render_khandhakas()
   folders = sorted(path.name for path in generator.suttacentral.KD_FOLDER.iterdir())
   assert len(folders) == 22
@@ -219,11 +221,20 @@ def test_render_khandhakas_writes_them_all(generator, monkeypatch, capsys):
   assert "Writing Kd 22 (Parikappakkhandhaka)..." in capsys.readouterr().out
 
 
-def test_get_kd_plex_asks_suttacentral(generator, monkeypatch):
-  asked = []
-  def get(url):
-    asked.append(url)
-    return types.SimpleNamespace(json=lambda: plexes())
-  monkeypatch.setattr(generator.requests, "get", get)
-  assert len(generator.get_kd_plex()) == 23
-  assert asked == [f"{SC}/api/suttaplex/pli-tv-kd?language=en"]
+def test_load_overrides_slices_by_chapter_and_rejects_unknown_uids(generator, tmp_path):
+  data_dir = tmp_path / "data"
+  data_dir.mkdir()
+  (data_dir / "khandhaka_splits.json").write_text(
+    '{"split_at": ["pli-tv-kd1:1.1.3"], "merge_at": ["pli-tv-kd2:2.2.1"]}',
+    encoding='utf-8',
+  )
+  (data_dir / "khandhaka_titles.json").write_text(
+    '{"pli-tv-kd1:1.1.3": "Custom Title"}',
+    encoding='utf-8',
+  )
+  loaded = generator.load_overrides(data_dir, valid_uids={"pli-tv-kd1", "pli-tv-kd2"})
+  assert loaded["pli-tv-kd1"].split_at == frozenset({"pli-tv-kd1:1.1.3"})
+  assert loaded["pli-tv-kd1"].titles == {"pli-tv-kd1:1.1.3": "Custom Title"}
+  assert loaded["pli-tv-kd2"].merge_at == frozenset({"pli-tv-kd2:2.2.1"})
+  with pytest.raises(AssertionError, match="unknown Khandhaka uids"):
+    generator.load_overrides(data_dir, valid_uids={"pli-tv-kd1"})

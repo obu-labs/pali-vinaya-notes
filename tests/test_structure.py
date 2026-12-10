@@ -7,14 +7,14 @@ from khandhakas.markup import (
   is_end_of_passage,
   is_homage,
   is_ruled_off,
+  rule_end,
   rule_tag,
   starts_story,
 )
 from khandhakas.model import Section
-from khandhakas.rules import find_rules, index_rules, rule_end, rules_share_a_word
 from khandhakas.sections import chapter_bounds, last_section, parse_sections
 
-from tests.helpers import H2, H3, P, RULE, keys, make_text, rules_of
+from tests.helpers import H2, H3, P, RULE, keys, make_text
 
 
 ##
@@ -92,42 +92,6 @@ def test_rule_end_stops_at_the_end_of_the_keys():
   text = rule_text()
   some = text.keys[:3]
   assert rule_end(text.html, some, 1, rule_tag(text.html[some[1]])) == 2
-
-
-def test_find_rules():
-  text = rule_text()
-  assert find_rules(text.html, text.keys) == [keys("1.2", "1.3", "1.4"), keys("1.6"), keys("1.7")]
-  assert find_rules(text.html, keys("1.1", "1.5")) == []
-
-
-def test_index_rules():
-  index = index_rules(rule_text())
-  assert index.rule_keys == set(keys("1.2", "1.3", "1.4", "1.6", "1.7"))
-  assert index.common_word_parts == set() # nothing's in more than three of the rules
-
-
-def test_index_rules_finds_the_words_that_are_in_too_many_rules():
-  text = make_text(*(
-    (f"1.{i}", RULE, "", f"Na, bhikkhave, {word} dhāretabbaṁ")
-    for i, word in enumerate(["chattaṁ", "lasuṇaṁ", "upāhanā", "pallaṅko"])
-  ))
-  index = index_rules(text)
-  assert {'bhikk', 'dhāre'} <= index.common_word_parts
-  assert not {'chatt', 'lasuṇ'} & index.common_word_parts
-
-
-def test_rules_share_a_word():
-  text = rule_text()
-  index = rules_of(text, common_words="anujānāmi bhikkhave")
-  assert rules_share_a_word(text, index, keys("1.2", "1.3", "1.4"), keys("1.5", "1.6"))
-  assert not rules_share_a_word(text, index, keys("1.2", "1.3", "1.4"), keys("1.7"))
-
-
-def test_rules_share_a_word_ignores_common_words_and_whats_not_a_rule():
-  text = rule_text()
-  assert rules_share_a_word(text, rules_of(text), keys("1.6"), keys("1.7"))
-  assert not rules_share_a_word(text, rules_of(text, "anujānāmi bhikkhave"), keys("1.6"), keys("1.7"))
-  assert not rules_share_a_word(text, rules_of(text), keys("1.1"), keys("1.5"))
 
 
 ##

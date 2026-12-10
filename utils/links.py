@@ -1,5 +1,5 @@
 #!/bin/python3
-"""Fixing up the links to SuttaCentral in the translation and its notes."""
+"""Fixing up links to SuttaCentral in translations and translator notes."""
 
 from typing import Callable, Optional
 import re
@@ -13,8 +13,9 @@ RULE_HREF_RE = re.compile(
 )
 RULE_MENTION_RE = re.compile(r"\b(Bu|Bi) (Pj|Ss|Ay|Np|Pc|Pd|Sk) (\d+)\b")
 ANCHOR_SPLIT_RE = re.compile(r"(<a\b.*?</a>)", re.DOTALL)
-# The links in the translation itself ("To be expanded as in Kd 7:6.1.1") leave
-# off the "/en/brahmali" that mdutils looks for when it rewrites the links
+# Some links in the translations ("To be expanded as in Kd 7:6.1.1" or Vibhaṅga
+# relinquishment procedures) leave off the "/en/brahmali" that mdutils looks for
+# when it rewrites SuttaCentral links into internal vault links.
 BARE_LINK_RE = re.compile(r"(https://suttacentral\.net/pli-tv-[\w-]+)(?=#)")
 
 
