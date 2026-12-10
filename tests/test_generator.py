@@ -45,7 +45,7 @@ def generator(tmp_path, monkeypatch):
   fake.DATA_FOLDER = tmp_path / "data"
   fake.RULENAMES = {"pli-tv-bu-vb-ss13": "Corrupting Families"}
   fake.pm_file_for_scid = lambda uid: tmp_path / "Canon (Pali)" / "Patimokkha" / f"{uid}.md"
-  fake.render_note_as_markdown = lambda note, cwd, strict=True: f"NOTE<{note}>\n\n    strict={strict}"
+  fake.render_note_as_markdown = lambda note, cwd: f"NOTE<{note}>\n\n    second line"
   fake.sc_link_for_ref = lambda ref: f"https://sc.example/{ref}"
   fake.get_vb_json = lambda uid: chapter()
   fake.get_kd_plex = plexes
@@ -157,7 +157,7 @@ def test_render_writes_each_note_with_its_links_and_footnotes(generator):
     "",
     f"[^1]: NOTE<See {rule_note}.>",
     "",
-    "    strict=False",
+    "    second line",
     "[^2]: lasuṇaṁ → lasunaṁ",
     "",
   ])

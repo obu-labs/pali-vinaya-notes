@@ -55,15 +55,19 @@ def test_fix_external_links_rewrites_sutta_pitaka_links_to_sujato():
   assert f"{SC}/edition/pli-tv-vi/en/brahmali/appendix-plants" in fixed
 
 
-def test_fix_external_links_links_saf_hindu_texts_and_discourse():
+def test_fix_external_links_links_saf_opm_hindu_texts_and_discourse():
   note = (
     "See SED and SAF, p. 57. "
+    "See OPM, pp. 13-20 and 27. The discussion in OPM concludes this. "
     "Also (Atharva Veda 11.3.26a, 15.1.8a; Bṛhadāraṇyaka Upaniṣad 14.7.3.1; Chāndogya Upaniṣad 2.24.1). "
     "See https://discourse.suttacentral.net/t/on-the-brahmin-who-said-hu."
   )
   fixed = fix_external_links(note)
   assert '<a href="https://buddhistuniversity.net/content/articles/south-asian-flora_liyanaratne">SAF</a>' in fixed
   assert "SED" in fixed and '<a href=' not in fixed.split("SED")[0]
+  assert '<a href="https://archive.org/details/oldestpalimanuscriptoscarvonhinueber_931_d/page/13/mode/1up">13-20</a>' in fixed
+  assert '<a href="https://archive.org/details/oldestpalimanuscriptoscarvonhinueber_931_d/page/27/mode/1up">27</a>' in fixed
+  assert fixed.count('<a href="https://archive.org/details/oldestpalimanuscriptoscarvonhinueber_931_d">OPM</a>') == 2
   assert "Atharva-Veda_Samhita/Book_XI/Hymn_3" in fixed
   assert "Atharva-Veda_Samhita/Book_XV/Paryaya_1" in fixed
   assert "the-brihadaranyaka-upanishad/d/doc122154.html" in fixed

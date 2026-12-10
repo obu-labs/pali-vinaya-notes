@@ -113,7 +113,7 @@ For feedback on the translations, please write to
 For issues with these markdown files, feel free to open
 [an Issue on GitHub](https://github.com/obu-labs/pali-vinaya-notes/issues).
 
-To support SuttaCentra's work, consider [making a donation](https://suttacentral.net/donations?lang=en).
+To support SuttaCentral's work, consider [making a donation](https://suttacentral.net/donations?lang=en).
 """)
   print("  Done.")
 

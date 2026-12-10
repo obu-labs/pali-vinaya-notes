@@ -112,7 +112,7 @@ class Khandhaka:
       self._href_for_rule,
       lambda scid: bool(SCUID_SEGMENT_PATHS.get(scid)),
     )
-    return suttacentral.render_note_as_markdown(comment, self.folder, strict=False)
+    return suttacentral.render_note_as_markdown(comment, self.folder)
 
   def _locate_variants(self, words: list[str], key: str) -> Optional[Mapping[int, Sequence[str]]]:
     try:

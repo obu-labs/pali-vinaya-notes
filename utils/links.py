@@ -24,11 +24,19 @@ SUTTA_BRAHMALI_RE = re.compile(
 )
 SAF_RE = re.compile(r"\bSAF\b")
 SAF_URL = "https://buddhistuniversity.net/content/articles/south-asian-flora_liyanaratne"
+OPM_RE = re.compile(r"\bOPM\b")
+OPM_URL = "https://archive.org/details/oldestpalimanuscriptoscarvonhinueber_931_d"
 TRUNCATED_DISCOURSE_RE = re.compile(
   r"https://discourse\.suttacentral\.net/t/on-the-brahmin-who-said-hu(?!/\d)"
 )
 
 EXTERNAL_TEXT_LINKS = (
+  (
+    "OPM, pp. 13-20 and 27",
+    f'<a href="{OPM_URL}">OPM</a>, pp. '
+    f'<a href="{OPM_URL}/page/13/mode/1up">13-20</a> and '
+    f'<a href="{OPM_URL}/page/27/mode/1up">27</a>',
+  ),
   (
     "Atharva Veda 11.3.26a, 15.1.8a",
     'Atharva Veda <a href="https://en.wikisource.org/wiki/Atharva-Veda_Samhita/Book_XI/Hymn_3">11.3.26a</a>, '
@@ -67,7 +75,11 @@ def fix_external_links(note: str) -> str:
     )
     for text, linked in EXTERNAL_TEXT_LINKS:
       part = part.replace(text, linked)
-    parts[i] = part
+    # Link any remaining bare OPM mentions (skipping the ones just linked above)
+    subparts = ANCHOR_SPLIT_RE.split(part)
+    for j in range(0, len(subparts), 2):
+      subparts[j] = OPM_RE.sub(f'<a href="{OPM_URL}">OPM</a>', subparts[j])
+    parts[i] = "".join(subparts)
   return "".join(parts)
 
 

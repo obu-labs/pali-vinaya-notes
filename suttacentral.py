@@ -662,13 +662,29 @@ def rule_shortname(scid: str) -> str:
   assert len(ruleid) >= 3 and len(ruleid) <= 4 and int(ruleid[2:]) > 0
   return f"{splittextid[2].capitalize()} {ruleid[0:2].capitalize()} {ruleid[2:]} ({RULENAMES[textid]})"
 
-def render_note_as_markdown(note: str, cwd: Path, strict: bool = True) -> str:
+GLOSSARY_STEM_ALIASES = {
+  'bahidvārakoṭṭhak': 'koṭṭhak',  # Bu Np 15:1.2.16
+  'anujānām': 'anuj',             # Bu Pc 21:1.23
+  'dūses': 'dūs',                 # Bu Pc 27
+  'dūsit': 'dūs',                 # Kd 16:17.3.18 (dūsita)
+  'codent': 'cod',                # Kd 1:24.5.5 (codenti)
+  'vibbhamant': 'vibbham',        # Kd 1:27.4.5 (vibbhamanti)
+  'nāset': 'nās',                 # Kd 1:60.1.5 (nāsetuṁ)
+  'ubhatobyañjank': 'ubhatobyañjanak',  # Kd 1:68.1.4 (typo for ubhatobyañjanaka)
+  'abbhantar': 'sugat',           # measurement terms
+  'dhan': 'sugat',
+  'yoj': 'sugat',
+  'aṅgul': 'sugat',
+}
+
+
+def render_note_as_markdown(note: str, cwd: Path) -> str:
   """Renders one of Ajahn Brahmali's notes (html) as markdown for a file in `cwd`.
 
-  If `strict`, raises an Exception when a reference to one of the appendices
-  can't be linked. Otherwise, such references are left as plain text."""
+  Raises an Exception when a reference to the Appendix of Technical Terms
+  can't be resolved to a glossary entry."""
   note = fix_external_links(note)
-  # We're currently not importing the Plant or Furniture Appendices, so link to them on the web
+  # We're currently not importing the Plant, Furniture, or Medical Appendices, so link to them on the web
   note = note.replace(
     "see Appendix of Plants",
     "see [Appendix of Plants](https://suttacentral.net/edition/pli-tv-vi/en/brahmali/appendix-plants?lang=en)",
@@ -677,9 +693,11 @@ def render_note_as_markdown(note: str, cwd: Path, strict: bool = True) -> str:
     "see Appendix of Furniture",
     "see [Appendix of Furniture](https://suttacentral.net/edition/pli-tv-vi/en/brahmali/appendix-furniture?lang=en)",
   )
-  if "see the same appendix" in note and (strict or (
-    cwd == VB_WORD_DEFS_FOLDER and "“robe-cloth”, see the same appendix" in note
-  )):
+  note = note.replace(
+    "Appendix of Medical Terminology",
+    "[Appendix of Medical Terminology](https://suttacentral.net/edition/pli-tv-vi/en/brahmali/appendix-medical?lang=en)",
+  )
+  if "see the same appendix" in note:
     # A hacky implementation. Check our assumptions still hold first
     assert cwd == VB_WORD_DEFS_FOLDER, "Expected 'see the same appendix' to be in a word def"
     assert "“robe-cloth”, see the same appendix" in note, "Expected 'see the same appendix' to be about robecloth!"
@@ -694,8 +712,6 @@ def render_note_as_markdown(note: str, cwd: Path, strict: bool = True) -> str:
     for term in pali_terms:
       stemmed_term = pali_stem(term.group(1))
       if " " in stemmed_term:
-        if not strict:
-          continue
         raise NotImplementedError("Teach me how to handle multi-word Pali terms")
       if stemmed_term in BRAHMALI_GLOSSARY:
         start, end = term.span(1)
@@ -709,33 +725,21 @@ def render_note_as_markdown(note: str, cwd: Path, strict: bool = True) -> str:
     for part in split_note[:-1]:
       note += part
       pali_terms = list(COMMENT_INLINE_PALI.finditer(part))
-      if len(pali_terms) == 0 and strict:
+      if len(pali_terms) == 0:
         raise Exception(f"Unable to find a Pali term in \"\"\"{part}\"\"\"")
-      else:
-        pali_terms.reverse() # we want to find the last linkable one
-        matched = False
-        for term in pali_terms:
-          term = pali_stem(term.group(1))
-          if term == 'bahidvārakoṭṭhak':
-            term = 'koṭṭhak' # Hack around BuNp15:1.2.16
-          elif term == 'anujānām':
-            term = 'anuj' # BuPc21:1.23
-          elif term == 'dūses':
-            term = 'dūs' # BuPc27
-          elif term in ['abbhantar', 'dhan', 'yoj', 'aṅgul']:
-            term = 'sugat' # This is one of the measurement terms
-          if " " in term:
-            if not strict:
-              continue
-            raise NotImplementedError("Teach me how to handle multi-word Pali terms")
-          if term in BRAHMALI_GLOSSARY:
-            matched = True
-            note += markdown_link("Appendix of Technical Terms", BRAHMALI_GLOSSARY[term], cwd)
-            break
-        if not matched:
-          if strict:
-            raise Exception(f"Unable to find glossary item match in \"\"\"{part}\"\"\"")
-          note += "Appendix of Technical Terms"
+      pali_terms.reverse() # we want to find the last linkable one
+      matched = False
+      for term in pali_terms:
+        term = pali_stem(term.group(1))
+        term = GLOSSARY_STEM_ALIASES.get(term, term)
+        if " " in term:
+          raise NotImplementedError("Teach me how to handle multi-word Pali terms")
+        if term in BRAHMALI_GLOSSARY:
+          matched = True
+          note += markdown_link("Appendix of Technical Terms", BRAHMALI_GLOSSARY[term], cwd)
+          break
+      if not matched:
+        raise Exception(f"Unable to find glossary item match in \"\"\"{part}\"\"\"")
     note += split_note[-1]
   return indent_later_paragraphs(render_inline_markdown(note))
 
