@@ -19,3 +19,18 @@ python3 generate.py "Canon (Pali)"
 
 The generated notes will be found in the `Canon (Pali)` folder
 or whatever folder you set as the argument to the script.
+
+## Code
+
+- `generate.py` runs everything.
+- `suttacentral.py` fetches SuttaCentral data and renders the Pātimokkha rules and their Vibhaṅga.
+- `khandhakas/` renders the Khandhakas. Its docstring walks through the steps.
+- `utils/` has the helpers shared by both (`bilara`, `links`, `markdown`).
+- `data/` holds static metadata and manual overrides (`rulenames.json`, `khandhaka_splits.json`, `khandhaka_titles.json`).
+
+The `khandhakas` and `utils` packages have unit tests, which need neither the
+network nor the files from `downloaddeps.sh`:
+```sh
+pip install pytest
+pytest
+```

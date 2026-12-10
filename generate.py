@@ -6,6 +6,7 @@ from pathlib import Path
 
 from vnmutils import mdutils
 import suttacentral
+from khandhakas.generator import render_khandhakas
 
 if __name__ == "__main__":
   arg_parser = argparse.ArgumentParser(
@@ -96,6 +97,10 @@ if __name__ == "__main__":
       else:
         suttacentral.render_copied_bi_rule(bhikkhuni_patimokkha, category, rule, j+1, next_file)
 
+  # This has to come after the rules, as the Khandhakas' footnotes link to them
+  print("Generating Khandhaka Notes...")
+  render_khandhakas()
+
   PALI_FOLDER.joinpath("README.md").write_text(f"""
 This folder contains the Vinaya of the Pāli Canon as a collection of markdown notes generated from Ajahn Brahmali's translation on SuttaCentral.
 For more information about the Vinaya and his translation, see [his general introduction](../Ajahn%20Brahmali/General/General%20introduction%20to%20the%20Monastic%20Law.md).
@@ -108,7 +113,7 @@ For feedback on the translations, please write to
 For issues with these markdown files, feel free to open
 [an Issue on GitHub](https://github.com/obu-labs/pali-vinaya-notes/issues).
 
-To support SuttaCentra's work, consider [making a donation](https://suttacentral.net/donations?lang=en).
+To support SuttaCentral's work, consider [making a donation](https://suttacentral.net/donations?lang=en).
 """)
   print("  Done.")
 

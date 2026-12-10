@@ -23,6 +23,16 @@ from vnmutils.mdutils import (
   abs_path_to_obsidian_link_text,
   superscript_number,
 )
+from utils.bilara import without_blanks
+from utils.links import complete_bare_links, fix_external_links
+from utils.markdown import (
+  indent_later_paragraphs,
+  markdown_link,
+  render_footnotes,
+  render_inline_markdown,
+  render_pali_line,
+  split_pali_words,
+)
 
 ROOT_FOLDER = Path(os.path.dirname(__file__))
 DATA_FOLDER = ROOT_FOLDER.joinpath('data')
@@ -46,6 +56,7 @@ def set_global_folders(pali_path: Path):
   global BRAHMALI_GLOSSARY
   global PM_FOLDER
   global VB_FOLDER
+  global KD_FOLDER
   global VB_WORD_DEFS_FOLDER
 
   PALI_FOLDER = pali_path
@@ -57,6 +68,7 @@ def set_global_folders(pali_path: Path):
   }
   PM_FOLDER = PALI_FOLDER.joinpath('Patimokkha')
   VB_FOLDER = PALI_FOLDER.joinpath('Vibhanga')
+  KD_FOLDER = PALI_FOLDER.joinpath('Khandhaka')
   VB_WORD_DEFS_FOLDER = VB_FOLDER.joinpath('Word Analysis')
   VB_WORD_DEFS_FOLDER.mkdir(exist_ok=True, parents=True)
   PM_FOLDER.mkdir()
@@ -144,6 +156,7 @@ def find_sub_list(sl:list, l:list, start=0) -> int:
 # Note: Currently only supports Ajahn Brahmali's Pali Vinaya translation
 BILARA_URL = "https://suttacentral.net/api/bilarasuttas/{}/brahmali?lang=en"
 SC_MENU_URL = "https://suttacentral.net/api/menu/{}?language=en"
+SUTTAPLEX_URL = "https://suttacentral.net/api/suttaplex/{}?language=en"
 PARALLELS_URL = "https://suttacentral.net/api/parallels/{}"
 LITE_PARALLELS_URL = "https://suttacentral.net/api/parallels_lite/{}"
 
@@ -269,12 +282,21 @@ def get_vb_json(rule_id: str) -> dict:
   r = requests.get(BILARA_URL.format(rule_id))
   return r.json()
 
+@disk_memoizer.cache()
+def get_kd_plex() -> list[dict]:
+  r = requests.get(SUTTAPLEX_URL.format("pli-tv-kd"))
+  return r.json()
+
 def clean_vb_json(data: dict) -> dict:
-  """Removes empty comments and empty variants that SuttaCentral returns for segments without entries."""
+  """Removes empty comments/variants and completes bare SuttaCentral links."""
   if 'comment_text' in data:
-    data['comment_text'] = {k: v for k, v in data['comment_text'].items() if v and v.strip()}
+    data['comment_text'] = without_blanks(data['comment_text'])
   if 'variant_text' in data:
-    data['variant_text'] = {k: v for k, v in data['variant_text'].items() if v and v.strip()}
+    data['variant_text'] = without_blanks(data['variant_text'])
+  if 'translation_text' in data:
+    data['translation_text'] = {
+      k: complete_bare_links(v) for k, v in data['translation_text'].items()
+    }
   return data
 
 def get_keys_where_html_contains(vb_json: dict, text: str) -> list[str]:
@@ -382,7 +404,7 @@ def get_final_ruling_refs_from_vb_json(vb_json: dict) -> list[str]:
 def _get_root_text(vb_json: dict, k: str) -> list[str]:
   if k in ROOT_TEXT_OVERRIDES:
     return ROOT_TEXT_OVERRIDES[k].split()
-  return vb_json['root_text'][k].replace('—', '— ').split()
+  return split_pali_words(vb_json['root_text'][k])
 
 def get_root_text(vb_json: dict, keys: list[str]) -> list[list[str]]:
   """Returns each key's root text split by word."""
@@ -502,13 +524,12 @@ def render_word_definitions(vb_json: dict, root_text: list[list[str]]) -> list[t
     render_word_definition_file(filepath, definitions, vb_json)
   return ret
 
-def build_variant_map(line: list[str], key: str, vb_json: dict) -> dict[int, list[str]]:
-  """Given a `line` of Pali words at `key` in `vb_json`, return a map from word indexes to variant_text."""
+def build_variant_map(line: list[str], key: str, variant_raw: str) -> dict[int, list[str]]:
+  """Given a tokenized `line` of Pali words at `key` and its `variant_raw` text,
+  return a map from word indexes to [reading, variant]."""
   variant_map = {}
-  if key in vb_json.get('variant_text', {}):
-    variant_raw = vb_json['variant_text'][key].strip()
-    if not variant_raw:
-      return {}
+  variant_raw = variant_raw.strip() if variant_raw else ""
+  if variant_raw:
     sanitized_line = [sanitize(w) for w in line]
     line_variants = variant_raw.replace(' | ', '; ').split("; ")
     list_variants = []
@@ -524,23 +545,14 @@ def build_variant_map(line: list[str], key: str, vb_json: dict) -> dict[int, lis
       if key == "pli-tv-bi-vb-pj6:1.23.1" and v[0] == 'ti':
         v[0] = "vajjappaṭicchādikā"
       try:
-        location_of_variant = find_sub_list([sanitize(w) for w in v[0].replace('—', '— ').split()], sanitized_line)
+        location_of_variant = find_sub_list([sanitize(w) for w in split_pali_words(v[0])], sanitized_line)
       except ValueError:
         raise Exception(f"Couldn't find \"{v[0]}\" in \"{line}\" at {key}")
       variant_map[location_of_variant] = v
   return variant_map
 
-def _render_translation_line(text: str) -> str:
-  """Converts inline HTML (e.g. <i lang='pi'>) in a translation segment to Markdown."""
-  return markdownify.markdownify(text).strip()
-
 def _render_footnotes(footnotes: list[str], heading: str = "Footnotes") -> str:
-  if not footnotes:
-    return ""
-  ret = f"\n## {heading}\n"
-  for i, footnote in enumerate(footnotes):
-    ret += f"\n[^{i + 1}]: {footnote}\n"
-  return ret
+  return render_footnotes(footnotes, heading=heading, blank_lines=True)
 
 def render_word_definition_file(filepath: Path, definitions: list[tuple[str, list[str]]], vb_json: dict):
   def apply_pe_references(term: str, definition: str) -> str:
@@ -557,7 +569,7 @@ def render_word_definition_file(filepath: Path, definitions: list[tuple[str, lis
       elif 'term_startswith' in case:
         term_match = term.startswith(case['term_startswith'])
       if term_match:
-        replacement = f"[…pe…{abs_path_to_obsidian_link_text(SCUID_SEGMENT_PATHS.get(case['scuid']), filepath.parent)}"
+        replacement = markdown_link("…pe…", SCUID_SEGMENT_PATHS.get(case['scuid']), filepath.parent)
         return definition.replace("…pe…", replacement)
     return definition
   
@@ -583,7 +595,7 @@ def render_word_definition_file(filepath: Path, definitions: list[tuple[str, lis
     out = f"## {term}"
     if section_term_key in vb_json['translation_text']:
       out += " ("
-      out += _render_translation_line(vb_json['translation_text'][section_term_key].replace(": ", ""))
+      out += render_inline_markdown(vb_json['translation_text'][section_term_key].replace(": ", ""))
       out += ")"
     out += "\n"
     out += definition
@@ -593,7 +605,7 @@ def render_word_definition_file(filepath: Path, definitions: list[tuple[str, lis
     if translation:
       for i, line in enumerate(translation):
         line_key = section_dd_keys[i]
-        out += f"\n{_render_translation_line(line)}"
+        out += f"\n{render_inline_markdown(line)}"
         if 'comment_text' in vb_json and line_key in vb_json['comment_text']:
           comment_text = vb_json['comment_text'][line_key]
           # Hacky fix for an Ajahn Brahmali typo
@@ -650,8 +662,29 @@ def rule_shortname(scid: str) -> str:
   assert len(ruleid) >= 3 and len(ruleid) <= 4 and int(ruleid[2:]) > 0
   return f"{splittextid[2].capitalize()} {ruleid[0:2].capitalize()} {ruleid[2:]} ({RULENAMES[textid]})"
 
+GLOSSARY_STEM_ALIASES = {
+  'bahidvārakoṭṭhak': 'koṭṭhak',  # Bu Np 15:1.2.16
+  'anujānām': 'anuj',             # Bu Pc 21:1.23
+  'dūses': 'dūs',                 # Bu Pc 27
+  'dūsit': 'dūs',                 # Kd 16:17.3.18 (dūsita)
+  'codent': 'cod',                # Kd 1:24.5.5 (codenti)
+  'vibbhamant': 'vibbham',        # Kd 1:27.4.5 (vibbhamanti)
+  'nāset': 'nās',                 # Kd 1:60.1.5 (nāsetuṁ)
+  'ubhatobyañjank': 'ubhatobyañjanak',  # Kd 1:68.1.4 (typo for ubhatobyañjanaka)
+  'abbhantar': 'sugat',           # measurement terms
+  'dhan': 'sugat',
+  'yoj': 'sugat',
+  'aṅgul': 'sugat',
+}
+
+
 def render_note_as_markdown(note: str, cwd: Path) -> str:
-  # We're currently not importing the Plant or Furniture Appendices, so link to them on the web
+  """Renders one of Ajahn Brahmali's notes (html) as markdown for a file in `cwd`.
+
+  Raises an Exception when a reference to the Appendix of Technical Terms
+  can't be resolved to a glossary entry."""
+  note = fix_external_links(note)
+  # We're currently not importing the Plant, Furniture, or Medical Appendices, so link to them on the web
   note = note.replace(
     "see Appendix of Plants",
     "see [Appendix of Plants](https://suttacentral.net/edition/pli-tv-vi/en/brahmali/appendix-plants?lang=en)",
@@ -659,6 +692,10 @@ def render_note_as_markdown(note: str, cwd: Path) -> str:
   note = note.replace(
     "see Appendix of Furniture",
     "see [Appendix of Furniture](https://suttacentral.net/edition/pli-tv-vi/en/brahmali/appendix-furniture?lang=en)",
+  )
+  note = note.replace(
+    "Appendix of Medical Terminology",
+    "[Appendix of Medical Terminology](https://suttacentral.net/edition/pli-tv-vi/en/brahmali/appendix-medical?lang=en)",
   )
   if "see the same appendix" in note:
     # A hacky implementation. Check our assumptions still hold first
@@ -680,11 +717,7 @@ def render_note_as_markdown(note: str, cwd: Path) -> str:
         start, end = term.span(1)
         prefix = note[:start]
         suffix = note[end:]
-        term_link = abs_path_to_obsidian_link_text(
-          BRAHMALI_GLOSSARY[stemmed_term],
-          cwd
-        )
-        term_link = f"[{term.group(1)}{term_link}"
+        term_link = markdown_link(term.group(1), BRAHMALI_GLOSSARY[stemmed_term], cwd)
         note = prefix + term_link + suffix
   elif "Appendix of Technical Terms" in note:
     split_note = note.split("Appendix of Technical Terms")
@@ -694,33 +727,21 @@ def render_note_as_markdown(note: str, cwd: Path) -> str:
       pali_terms = list(COMMENT_INLINE_PALI.finditer(part))
       if len(pali_terms) == 0:
         raise Exception(f"Unable to find a Pali term in \"\"\"{part}\"\"\"")
-      else:
-        pali_terms.reverse() # we want to find the last linkable one
-        matched = False
-        for term in pali_terms:
-          term = pali_stem(term.group(1))
-          if term == 'bahidvārakoṭṭhak':
-            term = 'koṭṭhak' # Hack around BuNp15:1.2.16
-          elif term == 'anujānām':
-            term = 'anuj' # BuPc21:1.23
-          elif term == 'dūses':
-            term = 'dūs' # BuPc27
-          elif term in ['abbhantar', 'dhan', 'yoj', 'aṅgul']:
-            term = 'sugat' # This is one of the measurement terms
-          if " " in term:
-            raise NotImplementedError("Teach me how to handle multi-word Pali terms")
-          if term in BRAHMALI_GLOSSARY:
-            matched = True
-            note += "[Appendix of Technical Terms"
-            note += abs_path_to_obsidian_link_text(
-              BRAHMALI_GLOSSARY[term],
-              cwd,
-            )
-            break
-        if not matched:
-          raise Exception(f"Unable to find glossary item match in \"\"\"{part}\"\"\"")
+      pali_terms.reverse() # we want to find the last linkable one
+      matched = False
+      for term in pali_terms:
+        term = pali_stem(term.group(1))
+        term = GLOSSARY_STEM_ALIASES.get(term, term)
+        if " " in term:
+          raise NotImplementedError("Teach me how to handle multi-word Pali terms")
+        if term in BRAHMALI_GLOSSARY:
+          matched = True
+          note += markdown_link("Appendix of Technical Terms", BRAHMALI_GLOSSARY[term], cwd)
+          break
+      if not matched:
+        raise Exception(f"Unable to find glossary item match in \"\"\"{part}\"\"\"")
     note += split_note[-1]
-  return markdownify.markdownify(note).strip()
+  return indent_later_paragraphs(render_inline_markdown(note))
 
 def render_nonoffenses(vb_json: dict, heading_scid: str):
   if "<section class='anapatti'" not in vb_json['html_text'][heading_scid]:
@@ -740,7 +761,7 @@ def render_nonoffenses(vb_json: dict, heading_scid: str):
     key_spot += 1
     scid = vb_json['keys_order'][key_spot]
     try:
-      ret += f"\n{_render_translation_line(vb_json['translation_text'][scid])}"
+      ret += f"\n{render_inline_markdown(vb_json['translation_text'][scid])}"
       if 'comment_text' in vb_json and scid in vb_json['comment_text']:
         footnotes.append(render_note_as_markdown(vb_json['comment_text'][scid], fpath.parent))
         translator_note_count += 1
@@ -822,13 +843,13 @@ def render_copied_bi_rule(bhikkhuni_patimokkha: dict, category: dict, rule_meta:
   root_lines = [bhikkhuni_patimokkha['root_text'][k] for k in rule_keys]
   translation_lines = [bhikkhuni_patimokkha['translation_text'][k] for k in rule_keys]
   for i, line in enumerate(root_lines):
-    variant_map = build_variant_map(line, rule_keys[i], bhikkhuni_patimokkha)
+    variant_map = build_variant_map(split_pali_words(line), rule_keys[i], bhikkhuni_patimokkha.get('variant_text', {}).get(rule_keys[i], ''))
     assert len(variant_map) == 0, f"Unexpectedly found variants at {rule_keys[i]}: {variant_map}"
     ret += f"\n> {line} "
   ret += "\n"
   for i, line in enumerate(translation_lines):
     key = rule_keys[i]
-    ret += f"\n{_render_translation_line(line)}"
+    ret += f"\n{render_inline_markdown(line)}"
     if key in bhikkhuni_patimokkha.get('comment_text', {}):
       notedown = render_note_as_markdown(
         bhikkhuni_patimokkha['comment_text'][key],
@@ -846,13 +867,11 @@ def render_copied_bi_rule(bhikkhuni_patimokkha: dict, category: dict, rule_meta:
   ret += f"\n~ [Ajahn Brahmali's translation]({sc_link_for_ref(rule_keys[0])})"
   ret += "\n\n## Vibhaṅga\n\n"
   ret += "The Vibhaṅga for this rule doesn't exist. "
-  ret += "Please see [the monk's rule"
-  ret += abs_path_to_obsidian_link_text(SCUID_SEGMENT_PATHS.get(get_bu_parallel_for_rule(rule_meta)), filepath)
+  monks_rule = markdown_link("the monk's rule", SCUID_SEGMENT_PATHS.get(get_bu_parallel_for_rule(rule_meta)), filepath)
+  ret += f"Please see {monks_rule}"
   ret += " for links to its analysis.\n"
   if next_file:
-    ret += "\n\n**Next:** [" + next_file.stem
-    ret += abs_path_to_obsidian_link_text(next_file, filepath)
-    ret += "\n"
+    ret += f"\n\n**Next:** {markdown_link(next_file.stem, next_file, filepath)}\n"
   ret += _render_footnotes(footnotes)
   write_md_file(filepath, rule_meta['uid'], None, ret)
 
@@ -924,13 +943,12 @@ def render_allowance_for_rule(vb_json: dict, allowance_scid: str) -> str:
   ret = markdownify.markdownify(ret) + "\n\n#### The Allowance\n"
   while key_index < definitions_key_index:
     key = vb_json['keys_order'][key_index]
-    translation = _render_translation_line(vb_json['translation_text'].get(key, ''))
-    text = vb_json['root_text'].get(key, '')
-    # TODO render variants as footnotes as well here
+    translation = render_inline_markdown(vb_json['translation_text'].get(key, ''))
+    pali_line = render_pali_line_with_variants(_get_root_text(vb_json, key), key, vb_json, footnotes)
     if 'comment_text' in vb_json and key in vb_json['comment_text']:
       footnotes.append(render_note_as_markdown(vb_json['comment_text'][key], fpath.parent))
       translation += f"[^{len(footnotes)}]"
-    ret += f"\n> {text.strip()}\n"
+    ret += f"\n> {pali_line}\n"
     ret += f"\n**{translation}**\n"
     key_index += 1
   ret = "\nTranslated by Ajahn Brahmali\n\nSource: <" + \
@@ -1053,7 +1071,7 @@ def _render_pali_english_blocks(
       raw_line = vb_json['translation_text'].get(k, '').strip()
       if not raw_line:
         continue
-      line = _render_translation_line(raw_line)
+      line = render_inline_markdown(raw_line)
       if 'comment_text' in vb_json and k in vb_json['comment_text']:
         footnotes.append(render_note_as_markdown(vb_json['comment_text'][k], fpath.parent))
         line += f"[^{len(footnotes)}]"
@@ -1141,30 +1159,27 @@ def render_category_metafile(category: dict):
   )
   if category['uid'].endswith('-as'):
     as_file = pm_file_for_as(category['uid'])
-    markdown += "\n\nNext: [" + as_file.stem
-    markdown += abs_path_to_obsidian_link_text(as_file, fpath)
-    markdown += "\n"
+    markdown += f"\n\nNext: {markdown_link(as_file.stem, as_file, fpath)}\n"
   else:
-    markdown += "\n\nNext: ["
-    if '-bi-' in category['uid']:
-      markdown += "Bhikkhunī "
-    else:
-      markdown += "Bhikkhu "
-    markdown += category['root_name'] + " 1 (" + RULENAMES[category['uid']+'1'] + ")"
-    markdown += abs_path_to_obsidian_link_text(pm_file_for_scid(category['uid']+'1'), fpath)
-    markdown += "\n"
+    sangha_name = "Bhikkhunī" if '-bi-' in category['uid'] else "Bhikkhu"
+    first_rule_label = f"{sangha_name} {category['root_name']} 1 ({RULENAMES[category['uid']+'1']})"
+    markdown += f"\n\nNext: {markdown_link(first_rule_label, pm_file_for_scid(category['uid']+'1'), fpath)}\n"
   write_md_file(fpath, category['uid'], None, markdown)
 
 def render_pali_line_with_variants(line: list[str], key: str, vb_json: dict, footnotes: list[str]) -> str:
   """Renders a tokenized Pali line with inline variant footnotes."""
-  variant_map = build_variant_map(line, key, vb_json)
-  rendered = []
-  for j, word in enumerate(line):
-    if j in variant_map:
-      footnotes.append(" → ".join(variant_map[j]))
-      word += f"[^{len(footnotes)}]"
-    rendered.append(word)
-  return " ".join(rendered)
+  variant_raw = vb_json.get('variant_text', {}).get(key, '')
+  pali = ROOT_TEXT_OVERRIDES.get(key) or vb_json['root_text'].get(key, " ".join(line))
+  def add_footnote(note: str) -> str:
+    footnotes.append(note)
+    return f"[^{len(footnotes)}]"
+  return render_pali_line(
+    pali,
+    variant_raw,
+    key,
+    add_footnote,
+    lambda words, k: build_variant_map(words, k, variant_raw),
+  )
 
 def render_adhikaranasamatha(category: dict, vb_json: dict):
   vb_json = clean_vb_json(vb_json)
@@ -1191,16 +1206,14 @@ def render_adhikaranasamatha(category: dict, vb_json: dict):
     ret += f"> {idx}. " + render_pali_line_with_variants(_get_root_text(vb_json, k), k, vb_json, footnotes) + "\n"
   ret += "\n"
   for i, k in enumerate(intro_keys):
-    ret += _render_translation_line(vb_json['translation_text'][k]) + ("  \n" if i == 0 else "\n")
+    ret += render_inline_markdown(vb_json['translation_text'][k]) + ("  \n" if i == 0 else "\n")
   for idx, k in enumerate(rule_keys, start=1):
-    ret += f"{idx}. {_render_translation_line(vb_json['translation_text'][k])}\n"
+    ret += f"{idx}. {render_inline_markdown(vb_json['translation_text'][k])}\n"
   ret += f"\n~ [Ajahn Brahmali's translation]({sc_link_for_ref(intro_keys[0], doc_id)})\n\n"
   ret += "## Vibhaṅga\n\n"
   ret += "There is no Vibhaṅga for the *adhikaraṇasamathadhammas*. "
   ret += "The detailed explanation is found in the [*Samathakkhandhaka*](https://suttacentral.net/pli-tv-kd14/en/brahmali).\n"
-  ret += "\n\n**Next:** [" + nigamana_file.stem
-  ret += abs_path_to_obsidian_link_text(nigamana_file, fpath)
-  ret += "\n"
+  ret += f"\n\n**Next:** {markdown_link(nigamana_file.stem, nigamana_file, fpath)}\n"
   ret += _render_footnotes(footnotes)
 
   extra_aliases = [f"{pm_prefix}{n}" for n in range(1, 8)]
@@ -1290,7 +1303,7 @@ def render_rule(category: dict, rule_meta: dict, number: int, vb_json: dict, nex
       return (current_def, def_in_scope, start_of_link, end_of_link)
     (current_def, def_in_scope, start_of_link, end_of_link) = _get_def(k)
     key = rule_keys[i]
-    variant_map = build_variant_map(line, key, vb_json)
+    variant_map = build_variant_map(line, key, vb_json.get('variant_text', {}).get(key, ''))
     rendered_root += "\n> "
     defered_footnotes = deque()
     for j, word in enumerate(line):
@@ -1333,7 +1346,7 @@ def render_rule(category: dict, rule_meta: dict, number: int, vb_json: dict, nex
   ret += '\n\n'
   num_variants = len(footnotes)
   for k in rule_keys:
-    ret += _render_translation_line(vb_json['translation_text'].get(k, ''))
+    ret += render_inline_markdown(vb_json['translation_text'].get(k, ''))
     if k in vb_json.get('comment_text', {}):
       footnotes.append(render_note_as_markdown(vb_json['comment_text'][k], rule_file.parent) + " (AjBr)")
       ret += f"[^{len(footnotes)}]"
@@ -1341,27 +1354,24 @@ def render_rule(category: dict, rule_meta: dict, number: int, vb_json: dict, nex
   ret += f"~ [Ajahn Brahmali's translation]({sc_link_for_ref(rule_keys[0])})\n\n"
   ret += "## Vibhaṅga\n\n"
   if origin_story_scid:
-    ret += f"  - [Origin Story{abs_path_to_obsidian_link_text(SCUID_SEGMENT_PATHS.get(origin_story_scid), rule_file)}\n"
+    ret += f"  - {markdown_link('Origin Story', SCUID_SEGMENT_PATHS.get(origin_story_scid), rule_file)}\n"
   if allowance_scid:
-    ret += f"  - [Allowance{abs_path_to_obsidian_link_text(SCUID_SEGMENT_PATHS.get(allowance_scid), rule_file)}\n"
+    ret += f"  - {markdown_link('Allowance', SCUID_SEGMENT_PATHS.get(allowance_scid), rule_file)}\n"
   if derived_offenses_scid:
-    ret += f"  - [Derived Offenses{abs_path_to_obsidian_link_text(SCUID_SEGMENT_PATHS.get(derived_offenses_scid), rule_file)}\n"
+    ret += f"  - {markdown_link('Derived Offenses', SCUID_SEGMENT_PATHS.get(derived_offenses_scid), rule_file)}\n"
   if procedure_info:
     proc_label, proc_scid = procedure_info
-    ret += f"  - [{proc_label}{abs_path_to_obsidian_link_text(SCUID_SEGMENT_PATHS.get(proc_scid), rule_file)}\n"
+    ret += f"  - {markdown_link(proc_label, SCUID_SEGMENT_PATHS.get(proc_scid), rule_file)}\n"
   if permutations_scid:
-    ret += f"  - [Permutations{abs_path_to_obsidian_link_text(SCUID_SEGMENT_PATHS.get(permutations_scid), rule_file)}\n"
+    ret += f"  - {markdown_link('Permutations', SCUID_SEGMENT_PATHS.get(permutations_scid), rule_file)}\n"
   if nonoffenses_scid:
-    ret += "  - [Non-offenses" + abs_path_to_obsidian_link_text(SCUID_SEGMENT_PATHS.get(nonoffenses_scid), rule_file.parent)
-    ret += "\n"
+    ret += f"  - {markdown_link('Non-offenses', SCUID_SEGMENT_PATHS.get(nonoffenses_scid), rule_file.parent)}\n"
   if ' Sekhiya ' not in ascii_rulename and sangha == "Bhikkhu":
-    ret += (f"  - [Bhante Suddhaso's translation{abs_path_to_obsidian_link_text(SCUID_SEGMENT_PATHS.get(rule_meta['uid']), rule_file)}"
-      " (pdf)\n")
+    suddhaso_link = markdown_link("Bhante Suddhaso's translation", SCUID_SEGMENT_PATHS.get(rule_meta['uid']), rule_file)
+    ret += f"  - {suddhaso_link} (pdf)\n"
   ret += "\n"
-  if next_file:  
-    ret += "\n**Next:** [" + next_file.stem
-    ret += abs_path_to_obsidian_link_text(next_file, rule_file)
-    ret += "\n"
+  if next_file:
+    ret += f"\n**Next:** {markdown_link(next_file.stem, next_file, rule_file)}\n"
   if footnotes:
     ret += "\n## Footnotes\n\n"
     if num_variants > 0:
