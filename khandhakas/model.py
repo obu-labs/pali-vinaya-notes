@@ -58,7 +58,7 @@ class Note:
   heading_key: Optional[str] = None
   keys: list[str] = field(default_factory=list)
   children: list['Note'] = field(default_factory=list)
-  parent: Optional['Note'] = None
+  parent: Optional['Note'] = field(default=None, repr=False, compare=False)
   stem: str = ''
   path: Optional[Path] = None
 
