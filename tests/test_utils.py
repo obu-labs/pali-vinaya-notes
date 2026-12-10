@@ -219,10 +219,12 @@ def test_bilara_text_from_json_drops_blank_comments_and_variants():
     'root_text': {'a:1.1': 'Ekaṁ. ', 'a:1.2': 'Dve. '},
     'comment_text': {'a:1.1': 'A note', 'a:1.2': ' '},
     'variant_text': {'a:1.1': '', 'a:1.2': 'dve → duve'},
+    'reference_text': {'a:1.1': 'pts-cs1.1', 'a:1.2': ' '},
   })
   assert text.keys == ['a:1.1', 'a:1.2']
   assert text.comments == {'a:1.1': 'A note'}
   assert text.variants == {'a:1.2': 'dve → duve'}
+  assert text.references == {'a:1.1': 'pts-cs1.1'}
 
 
 def test_bilara_text_without_comments_or_variants():
@@ -232,6 +234,7 @@ def test_bilara_text_without_comments_or_variants():
   })
   assert text.comments == {}
   assert text.variants == {}
+  assert text.references == {}
   assert text.en('a:1.1') == 'One'
   assert text.pali('a:1.1') == ''
   assert text.en('a:9.9') == ''

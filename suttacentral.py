@@ -23,7 +23,7 @@ from vnmutils.mdutils import (
   abs_path_to_obsidian_link_text,
   superscript_number,
 )
-from utils.bilara import without_blanks
+from utils.bilara import pts_vp_pli_paths_for_segments, register_plain_if_absent, without_blanks
 from utils.links import complete_bare_links, fix_external_links
 from utils.markdown import (
   indent_later_paragraphs,
@@ -1230,6 +1230,7 @@ def render_adhikaranasamatha(category: dict, vb_json: dict):
     appid_groups.setdefault(appid, []).append(k)
   for group in appid_groups.values():
     SCUID_SEGMENT_PATHS.add(group[0], group[-1], fpath)
+  register_pts_vp_pli(vb_json, as_keys)
 
 def render_nigamana(category: dict, vb_json: dict):
   vb_json = clean_vb_json(vb_json)
@@ -1247,6 +1248,19 @@ def render_nigamana(category: dict, vb_json: dict):
 
   ret = "## Nigamana\n\n" + _render_pali_english_blocks(vb_json, nigamana_keys, fpath, doc_id=doc_id)
   write_md_file(fpath, nigamana_keys[0], nigamana_keys[-1], ret)
+  register_pts_vp_pli(vb_json, nigamana_keys)
+
+def register_pts_vp_pli(vb_json: dict, keys: Optional[list[str]] = None) -> None:
+  """Registers PTS Pāli volume.page (`pts-vp-pli:<vol>.<page>`) markers for
+  segments in `vb_json` that were mapped into `SCUID_SEGMENT_PATHS`."""
+  ref_text = vb_json.get('reference_text')
+  if not ref_text:
+    return
+  segment_keys = keys if keys is not None else vb_json['keys_order']
+  register_plain_if_absent(
+    SCUID_SEGMENT_PATHS,
+    pts_vp_pli_paths_for_segments(segment_keys, ref_text, SCUID_SEGMENT_PATHS.get),
+  )
 
 def render_rule(category: dict, rule_meta: dict, number: int, vb_json: dict, next_file: Path | None):
   vb_json = clean_vb_json(vb_json)
@@ -1398,3 +1412,4 @@ def render_rule(category: dict, rule_meta: dict, number: int, vb_json: dict, nex
         ret += f"[^{i+1}]: {footnote}\n"
   write_md_file(rule_file, uid, None, ret)
   SCUID_SEGMENT_PATHS.add(rule_keys[0], rule_keys[-1], rule_file)
+  register_pts_vp_pli(vb_json)

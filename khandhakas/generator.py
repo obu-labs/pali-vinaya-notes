@@ -12,12 +12,13 @@ import json
 from vnmutils.mdutils import SCUID_SEGMENT_PATHS, abs_path_to_obsidian_link_text
 
 import suttacentral
-from utils.bilara import BilaraText
+from utils.bilara import BilaraText, register_plain_if_absent
 from utils.links import complete_bare_links, link_rule_mentions
 
 from .model import ChapterOverrides, Note
 from .pages import render_breadcrumbs, render_note_page, render_toc_page
 from .planning import duplicated_stems, plan_notes, walk
+from .references import pts_paths
 from .rendering import RenderOptions, render_heading, render_segments
 from .titles import folder_name, plain_text, toc_stem
 
@@ -160,6 +161,7 @@ class Khandhaka:
           source_url=suttacentral.sc_link_for_ref(note.start_key),
         ),
       )
+    register_plain_if_absent(SCUID_SEGMENT_PATHS, pts_paths(self.uid, self.text, self.notes))
 
 
 def plan_khandhakas() -> list[Khandhaka]:

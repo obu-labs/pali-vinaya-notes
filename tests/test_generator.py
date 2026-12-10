@@ -2,10 +2,12 @@
 with a stand-in for the `suttacentral` module it does those through."""
 
 import importlib
+import json
 import sys
 import types
 
 import pytest
+from vnmutils.idrangepathstore import IDRangePathStore
 
 from tests.helpers import FRESH, H2, P, RULE, UID, keys, make_json
 
@@ -238,3 +240,28 @@ def test_load_overrides_slices_by_chapter_and_rejects_unknown_uids(generator, tm
   assert loaded["pli-tv-kd2"].merge_at == frozenset({"pli-tv-kd2:2.2.1"})
   with pytest.raises(AssertionError, match="unknown Khandhaka uids"):
     generator.load_overrides(data_dir, valid_uids={"pli-tv-kd1"})
+
+
+def test_render_registers_pts_cs_references_in_plain_store(generator, monkeypatch, tmp_path):
+  store = IDRangePathStore()
+  monkeypatch.setattr(generator, "SCUID_SEGMENT_PATHS", store)
+
+  data = chapter()
+  data["reference_text"] = {
+    f"{UID}:1.1.1": "ms3V_1, pts-cs1.1, pts-vp-pli1.1",
+    f"{UID}:2.1.1": "pts-cs2.1, pts-cs2.2",
+  }
+  kd = generator.Khandhaka(PLEX, data)
+  kd.set_paths()
+  kd.render()
+
+  dumped = json.loads(store.to_json(tmp_path))
+  assert dumped["ranges"] == {}
+  assert dumped["plain"] == {
+    "pts-cs-kd99:1.1": "Canon (Pali)/Khandhaka/Kd 99 Parikappa/1 - Garlic.md",
+    "pts-cs-kd99:1": "Canon (Pali)/Khandhaka/Kd 99 Parikappa/1 - Garlic.md",
+    "pts-cs-kd99:2.1": "Canon (Pali)/Khandhaka/Kd 99 Parikappa/2 - Sunshades.md",
+    "pts-cs-kd99:2.2": "Canon (Pali)/Khandhaka/Kd 99 Parikappa/2 - Sunshades.md",
+    "pts-cs-kd99:2": "Canon (Pali)/Khandhaka/Kd 99 Parikappa/2 - Sunshades.md",
+    "pts-vp-pli:1.1": "Canon (Pali)/Khandhaka/Kd 99 Parikappa/1 - Garlic.md",
+  }
