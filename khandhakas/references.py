@@ -11,6 +11,13 @@ from .planning import walk
 
 _PTS_CS_PREFIX = "pts-cs"
 
+# Workaround for missing `pts-cs` markers in SuttaCentral's upstream `bilara-data`
+# reference files; harmless once fixed upstream.
+MISSING_PTS_CS: Mapping[str, tuple[str, ...]] = {
+  "pli-tv-kd18:9.1.1": ("9.1",),
+  "pli-tv-kd20:17.1.1": ("17.1",),
+}
+
 
 def _first_readable(note: Note) -> Optional[Note]:
   """The first note in `note`'s subtree that contains body segments."""
@@ -79,13 +86,17 @@ def pts_cs_paths(
   subtree_sections: dict[Path, set[str]] = {}
 
   for key in text.keys:
-    ref = text.references.get(key)
-    if not ref:
+    ref = text.references.get(key, "")
+    nums = pts_references(ref, _PTS_CS_PREFIX) if ref else []
+    for extra in MISSING_PTS_CS.get(key, ()):
+      if extra not in nums:
+        nums.append(extra)
+    if not nums:
       continue
     note = key_to_note.get(key)
     if note is None or note.path is None:
       continue
-    for pts_num in pts_references(ref, _PTS_CS_PREFIX):
+    for pts_num in nums:
       paths.setdefault(f"{prefix}:{pts_num}", note.path)
       section = pts_num.split(".", 1)[0]
       seen = section_seen.setdefault(section, set())

@@ -91,23 +91,54 @@ def test_pts_cs_paths_maps_dedicated_section_toc_for_section_key():
 
 
 def test_pts_cs_paths_does_not_claim_parent_toc_with_untagged_earlier_sibling():
-  # Mirrors Kd 18 note 10: child 10.1 is untagged section 9, while 10.2 & 10.3 are section 10.
-  toc = Note((10,), "Restrooms", heading_key="pli-tv-kd18:9.1.0", path=Path("/kd18/10.md"))
-  c1 = Note((10, 1), "Washing", keys=["pli-tv-kd18:9.1.1"], parent=toc, path=Path("/kd18/10.1.md"))
-  c2 = Note((10, 2), "Order of arrival", keys=["pli-tv-kd18:10.1.1"], parent=toc, path=Path("/kd18/10.2.md"))
-  c3 = Note((10, 3), "Proper conduct", keys=["pli-tv-kd18:10.2.1"], parent=toc, path=Path("/kd18/10.3.md"))
+  # If a parent TOC's first child has no pts-cs tag, the later section must not claim the TOC.
+  toc = Note((10,), "Parent", heading_key="pli-tv-kd99:9.1.0", path=Path("/kd99/10.md"))
+  c1 = Note((10, 1), "Untagged", keys=["pli-tv-kd99:9.1.1"], parent=toc, path=Path("/kd99/10.1.md"))
+  c2 = Note((10, 2), "Part 1", keys=["pli-tv-kd99:10.1.1"], parent=toc, path=Path("/kd99/10.2.md"))
+  c3 = Note((10, 3), "Part 2", keys=["pli-tv-kd99:10.2.1"], parent=toc, path=Path("/kd99/10.3.md"))
   toc.children = [c1, c2, c3]
 
   text = _make_text([
-    ("pli-tv-kd18:9.1.0", ""),
-    ("pli-tv-kd18:9.1.1", ""),
-    ("pli-tv-kd18:10.1.1", "pts-cs10.1"),
-    ("pli-tv-kd18:10.2.1", "pts-cs10.2"),
+    ("pli-tv-kd99:9.1.0", ""),
+    ("pli-tv-kd99:9.1.1", ""),
+    ("pli-tv-kd99:10.1.1", "pts-cs10.1"),
+    ("pli-tv-kd99:10.2.1", "pts-cs10.2"),
   ])
-  assert pts_cs_paths("pli-tv-kd18", text, [toc]) == {
+  assert pts_cs_paths("pli-tv-kd99", text, [toc]) == {
+    "pts-cs-kd99:10.1": Path("/kd99/10.2.md"),
+    "pts-cs-kd99:10.2": Path("/kd99/10.3.md"),
+    "pts-cs-kd99:10": Path("/kd99/10.2.md"),
+  }
+
+
+def test_pts_cs_paths_patches_upstream_missing_kd18_and_kd20_markers():
+  toc18 = Note((10,), "Restrooms", heading_key="pli-tv-kd18:9.1.0", path=Path("/kd18/10.md"))
+  c18_1 = Note((10, 1), "Washing", keys=["pli-tv-kd18:9.1.1"], parent=toc18, path=Path("/kd18/10.1.md"))
+  c18_2 = Note((10, 2), "Order", keys=["pli-tv-kd18:10.1.1"], parent=toc18, path=Path("/kd18/10.2.md"))
+  toc18.children = [c18_1, c18_2]
+  text18 = _make_text([
+    ("pli-tv-kd18:9.1.1", "ms4V_1704"),
+    ("pli-tv-kd18:10.1.1", "pts-cs10.1"),
+  ])
+  assert pts_cs_paths("pli-tv-kd18", text18, [toc18]) == {
+    "pts-cs-kd18:9.1": Path("/kd18/10.1.md"),
+    "pts-cs-kd18:9": Path("/kd18/10.1.md"),
     "pts-cs-kd18:10.1": Path("/kd18/10.2.md"),
-    "pts-cs-kd18:10.2": Path("/kd18/10.3.md"),
     "pts-cs-kd18:10": Path("/kd18/10.2.md"),
+  }
+
+  toc20 = Note((3, 14), "Ordination", heading_key="pli-tv-kd20:17.1.0", path=Path("/kd20/3.14.md"))
+  c20_1 = Note((3, 14, 1), "Obstacles", keys=["pli-tv-kd20:17.1.1"], parent=toc20, path=Path("/kd20/3.14.1.md"))
+  c20_2 = Note((3, 14, 2), "Procedure", keys=["pli-tv-kd20:17.2.1"], parent=toc20, path=Path("/kd20/3.14.2.md"))
+  toc20.children = [c20_1, c20_2]
+  text20 = _make_text([
+    ("pli-tv-kd20:17.1.1", "ms4V_2061"),
+    ("pli-tv-kd20:17.2.1", "pts-cs17.2"),
+  ])
+  assert pts_cs_paths("pli-tv-kd20", text20, [toc20]) == {
+    "pts-cs-kd20:17.1": Path("/kd20/3.14.1.md"),
+    "pts-cs-kd20:17.2": Path("/kd20/3.14.2.md"),
+    "pts-cs-kd20:17": Path("/kd20/3.14.md"),
   }
 
 
